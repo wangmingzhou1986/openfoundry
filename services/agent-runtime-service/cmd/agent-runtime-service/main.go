@@ -28,6 +28,7 @@ import (
 	"github.com/openfoundry/openfoundry-go/services/agent-runtime-service/internal/config"
 	"github.com/openfoundry/openfoundry-go/services/agent-runtime-service/internal/handlers"
 	"github.com/openfoundry/openfoundry-go/services/agent-runtime-service/internal/repo"
+	aimodels "github.com/openfoundry/openfoundry-go/libs/ai-kernel-go/models"
 	"github.com/openfoundry/openfoundry-go/services/agent-runtime-service/internal/server"
 )
 
@@ -78,6 +79,26 @@ func main() {
 
 	jwt := authmw.NewJWTConfig(cfg.JWTSecret)
 	h := &handlers.Handlers{Repo: &repo.Repo{Pool: pool}, AllowFakeLLMProvider: cfg.AllowFakeLLMProvider, PurposeCheckpoint: purposeCheckpoint}
+	// Helix-style: load a configured LLM provider (Claude via host shim)
+	// so /copilot/ask and /chat/completions use a real runtime.
+	{
+		var p aimodels.LlmProvider
+		var cred string
+		qerr := pool.QueryRow(ctx, "SELECT id,name,provider_type,model_name,endpoint_url,api_mode,COALESCE(credential_reference,''),max_output_tokens FROM ai_providers WHERE enabled ORDER BY (name='claude-via-shim') DESC, created_at LIMIT 1").
+			Scan(&p.ID, &p.Name, &p.ProviderType, &p.ModelName, &p.EndpointURL, &p.APIMode, &cred, &p.MaxOutputTokens)
+		if qerr == nil && p.EndpointURL != "" {
+			if cred == "" {
+				cred = "claude-cli"
+			}
+			p.CredentialReference = &cred
+			p.CredentialConfigured = true
+			p.Enabled = true
+			h.Provider = &p
+			log.Info("llm provider loaded", slog.String("name", p.Name), slog.String("endpoint", p.EndpointURL))
+		} else {
+			log.Warn("no llm provider loaded from db", slog.String("error", func() string { if qerr != nil { return qerr.Error() }; return "empty endpoint" }()))
+		}
+	}
 	metrics := observability.NewMetrics()
 
 	srv := server.New(cfg, jwt, h, metrics, probes.Postgres("primary", pool))
