@@ -37,7 +37,7 @@ func (h *Handlers) ListObjectTypes(w http.ResponseWriter, r *http.Request) {
 		writeJSONErr(w, http.StatusInternalServerError, "failed to list object types")
 		return
 	}
-	writeJSON(w, http.StatusOK, models.ListResponse[models.ObjectType]{Items: items})
+	writeJSON(w, http.StatusOK, map[string]any{"data": items, "total": len(items), "page": 1, "per_page": len(items)})
 }
 
 func (h *Handlers) GetObjectType(w http.ResponseWriter, r *http.Request) {
