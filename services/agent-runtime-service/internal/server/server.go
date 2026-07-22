@@ -81,6 +81,15 @@ func buildRouter(cfg *config.Config, jwt *authmw.JWTConfig, h *handlers.Handlers
 		api.Post("/copilot/ask", h.AskCopilot)
 	})
 
+	// Frontend + edge-gateway address the copilot/chat surface under the
+	// canonical /api/v1/ai prefix; mirror the two handlers there so the
+	// gateway's /api/v1/ai passthrough reaches this service unrewritten.
+	r.Route("/api/v1/ai", func(api chi.Router) {
+		api.Use(authmw.Middleware(jwt))
+		api.Post("/chat/completions", h.CreateChatCompletion)
+		api.Post("/copilot/ask", h.AskCopilot)
+	})
+
 	if _, err := caps.IngestChiRoutes(r, capabilities.IngestOptions{
 		IDPrefix:  "agent-runtime",
 		AuthPaths: []string{"/api/v1/agent-runtime"},
