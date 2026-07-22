@@ -144,6 +144,24 @@ CREATE TABLE IF NOT EXISTS dataset_views (
     UNIQUE(dataset_id, branch_id, head_transaction_id)
 );
 
+-- Idempotency: dataset_views may pre-exist from an earlier migration
+-- with an incompatible (legacy materialized-view) shape. Add the VC columns
+-- and relax legacy NOT NULL columns so both the index below and runtime
+-- VC-shape inserts succeed on an idempotent re-run.
+ALTER TABLE dataset_views ADD COLUMN IF NOT EXISTS branch_id           UUID REFERENCES dataset_branches(id) ON DELETE CASCADE;
+ALTER TABLE dataset_views ADD COLUMN IF NOT EXISTS head_transaction_id UUID REFERENCES dataset_transactions(id) ON DELETE CASCADE;
+ALTER TABLE dataset_views ADD COLUMN IF NOT EXISTS computed_at         TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE dataset_views ADD COLUMN IF NOT EXISTS file_count          INT NOT NULL DEFAULT 0;
+ALTER TABLE dataset_views ADD COLUMN IF NOT EXISTS size_bytes          BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE dataset_views ADD COLUMN IF NOT EXISTS metadata            JSONB NOT NULL DEFAULT '{}';
+DO $$ DECLARE c RECORD; BEGIN
+  FOR c IN SELECT column_name FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='dataset_views'
+      AND is_nullable='NO' AND column_default IS NULL AND column_name <> 'id' LOOP
+    EXECUTE format('ALTER TABLE dataset_views ALTER COLUMN %I DROP NOT NULL', c.column_name);
+  END LOOP;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_dataset_views_dataset_branch
     ON dataset_views(dataset_id, branch_id, computed_at DESC);
 
