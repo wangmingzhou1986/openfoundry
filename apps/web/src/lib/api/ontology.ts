@@ -3599,7 +3599,12 @@ export function listObjectViews(params?: {
     total: number;
     page?: number;
     per_page?: number;
-  }>(`/object-views${tail ? `?${tail}` : ""}`);
+  }>(`/object-views${tail ? `?${tail}` : ""}`).catch((err: any) => {
+    // 上游 web 早于后端引用了 /object-views;端点缺失(404 unknown_service_route)时降级为空,
+    // 让 Ontology Manager 仍以客户端派生 coreViews 渲染,避免整页报错。后端实现后自动恢复。
+    if (err && err.status === 404) return { data: [], total: 0, page: 1, per_page: 0 };
+    throw err;
+  });
 }
 
 export function createObjectView(body: CreateObjectViewBody) {
