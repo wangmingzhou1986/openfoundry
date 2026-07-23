@@ -9,6 +9,7 @@ import { Sidebar } from './Sidebar';
 import { Toaster } from './Toaster';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './ui/CommandPalette';
+import { CopilotPanel } from './ai/CopilotPanel';
 
 export function AppShell() {
   const bootstrapStatus = useBootstrapGate();
@@ -38,6 +39,7 @@ export function AppShell() {
         <Outlet />
       </main>
       <CommandPalette />
+      <CopilotPanel />
       <Toaster />
     </div>
   );
